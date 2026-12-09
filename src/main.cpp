@@ -69,6 +69,9 @@ void SaveConfig() {
         << "  \"hold_mode\": " << (g_holdMode ? "true" : "false") << ",\n"
         << "  \"mouse\": " << (g_useMouse ? "true" : "false") << ",\n"
         << "  \"target_vk\": " << g_targetVk << ",\n"
+        << "  \"overlay_vk\": " << g_overlayVk << ",\n"
+        << "  \"toggle_vk\": " << g_toggleVk << ",\n"
+        << "  \"hold_vk\": " << g_holdVk << ",\n"
         << "  \"interval_ms\": " << g_intervalMs << ",\n"
         << "  \"opacity\": " << g_opacity << "\n}\n";
 }
@@ -88,6 +91,9 @@ void LoadConfig() {
         };
         double value{};
         number("target_vk", value); if (line.find("\"target_vk\"") != std::string::npos) g_targetVk = (int)value;
+        number("overlay_vk", value); if (line.find("\"overlay_vk\"") != std::string::npos) g_overlayVk = (int)value;
+        number("toggle_vk", value); if (line.find("\"toggle_vk\"") != std::string::npos) g_toggleVk = (int)value;
+        number("hold_vk", value); if (line.find("\"hold_vk\"") != std::string::npos) g_holdVk = (int)value;
         number("interval_ms", value); if (line.find("\"interval_ms\"") != std::string::npos) g_intervalMs = (int)value;
         number("opacity", value); if (line.find("\"opacity\"") != std::string::npos) g_opacity = (float)value;
         if (line.find("\"overlay\"") != std::string::npos) g_overlayMode = line.find("true") != std::string::npos;
@@ -95,7 +101,10 @@ void LoadConfig() {
         if (line.find("\"mouse\"") != std::string::npos) g_useMouse = line.find("true") != std::string::npos;
     }
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
-    g_targetVk = std::clamp(g_targetVk, 1, 255);\n    g_overlayVk = std::clamp(g_overlayVk, 1, 255);\n    g_toggleVk = std::clamp(g_toggleVk, 1, 255);\n    g_holdVk = std::clamp(g_holdVk, 1, 255);
+    g_targetVk = std::clamp(g_targetVk, 1, 255);
+    g_overlayVk = std::clamp(g_overlayVk, 1, 255);
+    g_toggleVk = std::clamp(g_toggleVk, 1, 255);
+    g_holdVk = std::clamp(g_holdVk, 1, 255);
     g_opacity = std::clamp(g_opacity, 0.25f, 1.0f);
 }
 
@@ -318,17 +327,44 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             g_nextTrigger = {};
         }
         return 0;
+    case WM_CLOSE:
+        ShowWindow(hwnd, SW_HIDE);
+        AddTrayIcon();
+        return 0;
+    case WM_COMMAND:
+        if (LOWORD(wParam) == kTrayRestore) {
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
+        } else if (LOWORD(wParam) == kTrayExit) {
+            g_exit = true;
+            PostQuitMessage(0);
+        }
+        return 0;
     case WM_SIZE:
-        if (g_device && wParam != SIZE_MINIMIZED) {
+        if (wParam == SIZE_MINIMIZED) {
+            ShowWindow(hwnd, SW_HIDE);
+            AddTrayIcon();
+            return 0;
+        }
+        if (g_device && LOWORD(lParam) > 0 && HIWORD(lParam) > 0) {
             CleanupRenderTarget();
             g_swapChain->ResizeBuffers(0, (UINT)LOWORD(lParam), (UINT)HIWORD(lParam), DXGI_FORMAT_UNKNOWN, 0);
             CreateRenderTarget();
+        }
+        return 0;
+    case kTrayCallback:
+        if (LOWORD(lParam) == WM_RBUTTONUP || LOWORD(lParam) == WM_CONTEXTMENU) {
+            ShowTrayMenu();
+        } else if (LOWORD(lParam) == WM_LBUTTONDBLCLK) {
+            ShowWindow(hwnd, SW_RESTORE);
+            SetForegroundWindow(hwnd);
         }
         return 0;
     case WM_SYSCOMMAND:
         if ((wParam & 0xfff0) == SC_KEYMENU) return 0;
         break;
     case WM_DESTROY:
+        RemoveTrayIcon();
         PostQuitMessage(0);
         return 0;
     }
@@ -371,8 +407,11 @@ void DrawUI() {
     }
 
     ImGui::Separator();
-    ImGui::Text("全域熱鍵：Insert 顯示/收合 | F6 切換 | F7 按住觸發");
-    ImGui::Checkbox("按住 F7 觸發（取消勾選為 F6 切換）", &g_holdMode);
+    ImGui::Text("全域熱鍵設定");
+    CaptureButton("Overlay 顯示/收合", CaptureTarget::Overlay, g_overlayVk);
+    CaptureButton("切換啟動/停止", CaptureTarget::Toggle, g_toggleVk);
+    CaptureButton("按住觸發", CaptureTarget::Hold, g_holdVk);
+    ImGui::Checkbox("使用按住觸發模式（取消勾選為切換模式）", &g_holdMode);
     if (ImGui::Checkbox("啟用自動觸發", &g_running)) {
         g_nextTrigger = {};
     }
@@ -380,9 +419,8 @@ void DrawUI() {
     ImGui::Separator();
     ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse);
     if (!g_useMouse) {
-        ImGui::InputInt("目標虛擬鍵碼 (VK)", &g_targetVk);
-        g_targetVk = std::clamp(g_targetVk, 1, 255);
-        ImGui::TextDisabled("例如：Space=32、A=65、F1=112");
+        CaptureButton("目標輸出按鍵", CaptureTarget::Output, g_targetVk);
+        ImGui::TextDisabled("點擊錄製後按下任意鍵；Esc 取消。");
     }
     ImGui::SliderInt("觸發間隔 (毫秒)", &g_intervalMs, 10, 1000);
     ImGui::InputInt("精確間隔 (毫秒)", &g_intervalMs);
@@ -432,9 +470,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 
-    RegisterHotKey(g_hwnd, kHotkeyOverlay, MOD_NOREPEAT, VK_INSERT);
-    RegisterHotKey(g_hwnd, kHotkeyToggle, MOD_NOREPEAT, VK_F6);
-    RegisterHotKey(g_hwnd, kHotkeyHold, MOD_NOREPEAT, VK_F7);
+    RegisterConfiguredHotkeys();
+    AddTrayIcon();
 
     if (g_overlayMode) ApplyWindowMode();
     ShowWindow(g_hwnd, SW_SHOWDEFAULT);
@@ -450,7 +487,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
         if (g_exit) break;
 
-        PollKeyCapture();\n        TickAutomation();
+        PollKeyCapture();
+        TickAutomation();
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
