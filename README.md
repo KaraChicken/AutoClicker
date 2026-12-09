@@ -36,7 +36,13 @@ cmake --build build --config Release
 
 輸出位置：`build/Release/AutoClicker.exe`。
 
-GitHub Actions 會在 Windows runner 上執行 CMake configure 與 Release build。
+## 自動編譯與 Pre-release
+
+每次推送至 `main` 分支時，GitHub Actions 會在 Windows runner 上執行 CMake Release 編譯，確認 EXE 存在後，自動建立一筆 GitHub Pre-release，並附上 `AutoClicker.exe`。
+
+每次成功發布會使用獨立的 `pre-<run number>` 標籤，因此不會沿用舊標籤指向舊版程式。也可以在 GitHub Actions 手動執行「Publish Windows pre-release」workflow。
+
+- [查看 Pre-releases 並下載 AutoClicker.exe](https://github.com/KaraChicken/AutoClicker/releases)
 
 ## 操作方式
 
@@ -46,7 +52,7 @@ GitHub Actions 會在 Windows runner 上執行 CMake configure 與 Release build
 |---|---|
 | Insert | 顯示／收合面板 |
 | F6 | 切換連續觸發 |
-| F7 | 按住觸發（需啟用按住模式） |
+| F7 | 按住觸發（需啟用按住模式）|
 
 可在 UI 點擊「錄製」按鈕後，按住 Ctrl、Shift、Alt 或 Win，再按下主鍵以錄製組合熱鍵；單獨按主鍵亦可。按 Esc 取消。Overlay 與切換熱鍵使用 Win32 `RegisterHotKey`，會檢查重複組合並顯示註冊失敗狀態；若被其他程式占用或屬於 Windows 保留組合，仍可能無法註冊。按住觸發熱鍵使用全域按鍵狀態輪詢，支援相同修飾鍵組合。設定檔會保存各熱鍵的主鍵與修飾鍵欄位，舊版只有單鍵的設定可沿用。
 
@@ -60,8 +66,7 @@ GitHub Actions 會在 Windows runner 上執行 CMake configure 與 Release build
 - 獨占全螢幕不保證顯示外部 Overlay。
 - `SendInput` 不保證能作用於提升權限或受保護的遊戲。
 - 遊戲反作弊或服務條款可能禁止自動化輸入／外部 Overlay；請先確認遊戲規範。
-- 已啟用 Per-Monitor V2 DPI awareness，並依視窗 DPI 縮放 UI；仍需實機驗證多螢幕熱插拔與混合縮放情境。\n- 熱鍵錄製目前支援單一按鍵，不含 Ctrl／Shift／Alt 組合鍵。
-- 本版尚未附帶已編譯的 EXE；請依上述步驟在 Windows 建置。
+- 已啟用 Per-Monitor V2 DPI awareness，並依視窗 DPI 縮放 UI；仍需實機驗證多螢幕熱插拔與混合縮放情境。
 
 ## 技術備註
 
