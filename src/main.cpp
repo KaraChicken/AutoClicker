@@ -398,7 +398,7 @@ void DrawUI() {
     }
     if (g_overlayMode) {
         ImGui::SameLine();
-        ImGui::Checkbox("顯示控制面板", &g_panelVisible);
+        if (ImGui::Checkbox("顯示控制面板", &g_panelVisible)) ApplyOverlayInputState();
         ImGui::SliderFloat("Overlay 透明度", &g_opacity, 0.25f, 1.0f, "%.0f%%");
         if (ImGui::IsItemDeactivatedAfterEdit()) {
             SetLayeredWindowAttributes(g_hwnd, 0, (BYTE)(g_opacity * 255.0f), LWA_ALPHA);
@@ -411,7 +411,7 @@ void DrawUI() {
     CaptureButton("Overlay 顯示/收合", CaptureTarget::Overlay, g_overlayVk);
     CaptureButton("切換啟動/停止", CaptureTarget::Toggle, g_toggleVk);
     CaptureButton("按住觸發", CaptureTarget::Hold, g_holdVk);
-    ImGui::Checkbox("使用按住觸發模式（取消勾選為切換模式）", &g_holdMode);
+    if (ImGui::Checkbox("使用按住觸發模式（取消勾選為切換模式）", &g_holdMode)) SaveConfig();
     if (ImGui::Checkbox("啟用自動觸發", &g_running)) {
         g_nextTrigger = {};
     }
@@ -471,8 +471,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 
     RegisterConfiguredHotkeys();
-    AddTrayIcon();
-
     if (g_overlayMode) ApplyWindowMode();
     ShowWindow(g_hwnd, SW_SHOWDEFAULT);
     UpdateWindow(g_hwnd);
