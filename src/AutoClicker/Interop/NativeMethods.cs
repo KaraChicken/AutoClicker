@@ -4,7 +4,6 @@ internal static class NativeMethods {
  internal const int GwlExStyle=-20,WsExTransparent=0x20,WhKeyboardLl=13,WmKeyDown=0x100,WmSysKeyDown=0x104,InputMouse=0,InputKeyboard=1;
  internal const uint ModAlt=1,ModControl=2,ModShift=4,ModWin=8,ModNoRepeat=0x4000,MouseLeftDown=2,MouseLeftUp=4,KeyUp=2;
  [StructLayout(LayoutKind.Sequential)] internal struct Point{public int X,Y;}
- [StructLayout(LayoutKind.Sequential)] internal struct Rect{public int Left,Top,Right,Bottom;}
  [StructLayout(LayoutKind.Sequential)] internal struct KeyboardLlHookStruct{public uint VkCode,ScanCode,Flags,Time;public nint ExtraInfo;}
  [StructLayout(LayoutKind.Sequential)] internal struct Input{public uint Type;public InputUnion Data;}
  [StructLayout(LayoutKind.Explicit)] internal struct InputUnion{[FieldOffset(0)]public MouseInput Mouse;[FieldOffset(0)]public KeyboardInput Keyboard;}
