@@ -326,7 +326,7 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             } else {
                 const bool visible = IsWindowVisible(hwnd) != FALSE;
                 ShowWindow(hwnd, visible ? SW_HIDE : SW_RESTORE);
-                if (!visible) AddTrayIcon();
+                if (visible) AddTrayIcon(); else RemoveTrayIcon();
             }
         } else if (wParam == kHotkeyToggle && !g_holdMode) {
             g_running = !g_running;
@@ -340,6 +340,7 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_COMMAND:
         if (LOWORD(wParam) == kTrayRestore) {
             ShowWindow(hwnd, SW_RESTORE);
+            RemoveTrayIcon();
             SetForegroundWindow(hwnd);
         } else if (LOWORD(wParam) == kTrayExit) {
             g_exit = true;
