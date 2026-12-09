@@ -200,6 +200,16 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam))
         return 1;
     switch (msg) {
+    case WM_HOTKEY:
+        if (wParam == kHotkeyOverlay) {
+            g_panelVisible = !g_panelVisible;
+            if (g_overlayMode) ApplyOverlayInputState();
+            else if (g_panelVisible) ShowWindow(hwnd, SW_RESTORE);
+        } else if (wParam == kHotkeyToggle && !g_holdMode) {
+            g_running = !g_running;
+            g_nextTrigger = {};
+        }
+        return 0;
     case WM_SIZE:
         if (g_device && wParam != SIZE_MINIMIZED) {
             CleanupRenderTarget();
@@ -334,10 +344,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
         if (g_exit) break;
 
-        if (g_overlayMode && !g_panelVisible) {
-            // The collapsed overlay remains topmost and click-through.
-            ApplyOverlayInputState();
-        }
         TickAutomation();
 
         ImGui_ImplDX11_NewFrame();
