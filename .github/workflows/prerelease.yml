@@ -36,12 +36,13 @@ jobs:
         shell: pwsh
         run: |
           Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
           $source = (Resolve-Path "publish").Path
           $zipPath = Join-Path $PWD "AutoClicker-win-x64.zip"
           $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
           try {
             Get-ChildItem $source -File -Recurse | ForEach-Object {
-              $relativePath = [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace("\\", "/")
+              $relativePath = [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace('\\', '/')
               $entry = $archive.CreateEntry($relativePath, [System.IO.Compression.CompressionLevel]::SmallestSize)
               $entryStream = $entry.Open()
               $inputStream = [System.IO.File]::OpenRead($_.FullName)
