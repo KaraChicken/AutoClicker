@@ -372,6 +372,10 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
+bool IsAutomationActive() {
+    return g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) != 0) : g_running;
+}
+
 void DrawUI() {
     if (g_overlayMode && !g_panelVisible) {
         ImGui::SetNextWindowBgAlpha(0.55f);
@@ -379,8 +383,9 @@ void DrawUI() {
         ImGui::SetNextWindowSize(ImVec2(190, 42), ImGuiCond_Always);
         ImGui::Begin("##status", nullptr, ImGuiWindowFlags_NoDecoration |
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
-        ImGui::TextColored(g_running ? ImVec4(0.3f, 1.0f, 0.4f, 1) : ImVec4(0.8f, 0.8f, 0.8f, 1),
-            "%s", g_running ? "AUTOMATION: ON" : "AUTOMATION: OFF");
+        const bool active = IsAutomationActive();
+        ImGui::TextColored(active ? ImVec4(0.3f, 1.0f, 0.4f, 1) : ImVec4(0.8f, 0.8f, 0.8f, 1),
+            "%s", active ? "AUTOMATION: ON" : "AUTOMATION: OFF");
         ImGui::End();
         return;
     }
@@ -428,8 +433,7 @@ void DrawUI() {
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
 
     ImGui::Separator();
-    ImGui::Text("狀態：%s", (g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) ? "按住觸發中" : "等待按住熱鍵") :
-        (g_running ? "連續觸發中" : "已停止")));
+    ImGui::Text("狀態：%s", IsAutomationActive() ? "觸發中" : "已停止／等待熱鍵");
     if (ImGui::Button("儲存設定")) SaveConfig();
     ImGui::SameLine();
     if (ImGui::Button("立即停止")) { g_running = false; g_nextTrigger = {}; }
