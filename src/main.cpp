@@ -215,6 +215,7 @@ void ShowTrayMenu() {
     SetForegroundWindow(g_hwnd);
     TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
         pt.x, pt.y, 0, g_hwnd, nullptr);
+    PostMessageW(g_hwnd, WM_NULL, 0, 0);
     DestroyMenu(menu);
 }
 
@@ -427,7 +428,7 @@ void DrawUI() {
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
 
     ImGui::Separator();
-    ImGui::Text("狀態：%s", (g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) ? "按住觸發中" : "等待 F7") :
+    ImGui::Text("狀態：%s", (g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) ? "按住觸發中" : "等待按住熱鍵") :
         (g_running ? "連續觸發中" : "已停止")));
     if (ImGui::Button("儲存設定")) SaveConfig();
     ImGui::SameLine();
@@ -484,6 +485,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
             if (msg.message == WM_QUIT) g_exit = true;
         }
         if (g_exit) break;
+
+        const bool hiddenIdle = !IsWindowVisible(g_hwnd) && !g_running &&
+            !(g_holdMode && (GetAsyncKeyState(g_holdVk) & 0x8000));
+        if (hiddenIdle) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+            continue;
+        }
 
         PollKeyCapture();
         TickAutomation();
