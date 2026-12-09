@@ -24,7 +24,17 @@ namespace {
 constexpr wchar_t kWindowClass[] = L"AutoClickerWindow";
 constexpr int kHotkeyOverlay = 1;
 constexpr int kHotkeyToggle = 2;
-constexpr int kHotkeyHold = 3;
+constexpr UINT kTrayCallback = WM_APP + 10;
+constexpr UINT kTrayRestore = 1001;
+constexpr UINT kTrayExit = 1002;
+enum class CaptureTarget { None, Output, Overlay, Toggle, Hold };
+NOTIFYICONDATAW g_tray{};
+bool g_trayAdded = false;
+bool g_captureActive = false;
+CaptureTarget g_captureTarget = CaptureTarget::None;
+int g_overlayVk = VK_INSERT;
+int g_toggleVk = VK_F6;
+int g_holdVk = VK_F7;
 
 HWND g_hwnd{};
 ComPtr<ID3D11Device> g_device;
@@ -85,7 +95,7 @@ void LoadConfig() {
         if (line.find("\"mouse\"") != std::string::npos) g_useMouse = line.find("true") != std::string::npos;
     }
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
-    g_targetVk = std::clamp(g_targetVk, 1, 255);
+    g_targetVk = std::clamp(g_targetVk, 1, 255);\n    g_overlayVk = std::clamp(g_overlayVk, 1, 255);\n    g_toggleVk = std::clamp(g_toggleVk, 1, 255);\n    g_holdVk = std::clamp(g_holdVk, 1, 255);
     g_opacity = std::clamp(g_opacity, 0.25f, 1.0f);
 }
 
@@ -162,7 +172,103 @@ void ApplyOverlayInputState() {
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
-void SendTargetInput() {
+
+void AddTrayIcon() {
+    if (g_trayAdded) return;
+    g_tray = {};
+    g_tray.cbSize = sizeof(g_tray);
+    g_tray.hWnd = g_hwnd;
+    g_tray.uID = 1;
+    g_tray.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    g_tray.uCallbackMessage = kTrayCallback;
+    g_tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wcscpy_s(g_tray.szTip, L"AutoClicker - 執行中");
+    g_trayAdded = Shell_NotifyIconW(NIM_ADD, &g_tray) == TRUE;
+    if (g_trayAdded) {
+        g_tray.uVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, &g_tray);
+    }
+}
+
+void RemoveTrayIcon() {
+    if (g_trayAdded) Shell_NotifyIconW(NIM_DELETE, &g_tray);
+    g_trayAdded = false;
+}
+
+void ShowTrayMenu() {
+    HMENU menu = CreatePopupMenu();
+    if (!menu) return;
+    AppendMenuW(menu, MF_STRING, kTrayRestore, L"開啟 AutoClicker");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kTrayExit, L"結束");
+    POINT pt{};
+    GetCursorPos(&pt);
+    SetForegroundWindow(g_hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_LEFTALIGN,
+        pt.x, pt.y, 0, g_hwnd, nullptr);
+    DestroyMenu(menu);
+}
+
+void RegisterConfiguredHotkeys() {
+    UnregisterHotKey(g_hwnd, kHotkeyOverlay);
+    UnregisterHotKey(g_hwnd, kHotkeyToggle);
+    RegisterHotKey(g_hwnd, kHotkeyOverlay, MOD_NOREPEAT, (UINT)g_overlayVk);
+    RegisterHotKey(g_hwnd, kHotkeyToggle, MOD_NOREPEAT, (UINT)g_toggleVk);
+}
+
+std::wstring KeyName(int vk) {
+    UINT scan = MapVirtualKeyW((UINT)vk, MAPVK_VK_TO_VSC);
+    LONG keyInfo = (LONG)(scan << 16);
+    if (vk == VK_LEFT || vk == VK_UP || vk == VK_RIGHT || vk == VK_DOWN ||
+        vk == VK_PRIOR || vk == VK_NEXT || vk == VK_END || vk == VK_HOME ||
+        vk == VK_INSERT || vk == VK_DELETE) keyInfo |= 1L << 24;
+    wchar_t name[80]{};
+    if (GetKeyNameTextW(keyInfo, name, ARRAYSIZE(name)) > 0) return name;
+    return L"VK " + std::to_wstring(vk);
+}
+
+void PollKeyCapture() {
+    if (!g_captureActive) return;
+    for (int vk = 1; vk < 256; ++vk) {
+        if (!(GetAsyncKeyState(vk) & 0x8000)) continue;
+        if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON ||
+            vk == VK_XBUTTON1 || vk == VK_XBUTTON2 ||
+            vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU ||
+            vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_LCONTROL ||
+            vk == VK_RCONTROL || vk == VK_LMENU || vk == VK_RMENU) continue;
+        if (vk == VK_ESCAPE) {
+            g_captureActive = false;
+            g_captureTarget = CaptureTarget::None;
+            return;
+        }
+        switch (g_captureTarget) {
+        case CaptureTarget::Output: g_targetVk = vk; break;
+        case CaptureTarget::Overlay: g_overlayVk = vk; RegisterConfiguredHotkeys(); break;
+        case CaptureTarget::Toggle: g_toggleVk = vk; RegisterConfiguredHotkeys(); break;
+        case CaptureTarget::Hold: g_holdVk = vk; break;
+        default: break;
+        }
+        g_captureActive = false;
+        g_captureTarget = CaptureTarget::None;
+        SaveConfig();
+        return;
+    }
+}
+
+void CaptureButton(const char* label, CaptureTarget target, int vk) {
+    if (g_captureActive && g_captureTarget == target) {
+        ImGui::Button("請按下新按鍵（Esc 取消）");
+        return;
+    }
+    std::wstring wide = KeyName(vk);
+    std::string name(wide.begin(), wide.end());
+    std::string text = std::string(label) + ": " + name + "  [錄製]";
+    if (ImGui::Button(text.c_str())) {
+        g_captureActive = true;
+        g_captureTarget = target;
+    }
+}
+\nvoid SendTargetInput() {
     INPUT input[2]{};
     if (g_useMouse) {
         input[0].type = INPUT_MOUSE;
@@ -180,7 +286,7 @@ void SendTargetInput() {
 }
 
 void TickAutomation() {
-    const bool holdDown = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
+    const bool holdDown = (GetAsyncKeyState(g_holdVk) & 0x8000) != 0;
     if (holdDown && !g_previousHold && g_holdMode) {
         g_nextTrigger = {};
     }
@@ -283,7 +389,7 @@ void DrawUI() {
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
 
     ImGui::Separator();
-    ImGui::Text("狀態：%s", (g_holdMode ? ((GetAsyncKeyState(VK_F7) & 0x8000) ? "按住觸發中" : "等待 F7") :
+    ImGui::Text("狀態：%s", (g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) ? "按住觸發中" : "等待 F7") :
         (g_running ? "連續觸發中" : "已停止")));
     if (ImGui::Button("儲存設定")) SaveConfig();
     ImGui::SameLine();
@@ -344,7 +450,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         }
         if (g_exit) break;
 
-        TickAutomation();
+        PollKeyCapture();\n        TickAutomation();
 
         ImGui_ImplDX11_NewFrame();
         ImGui_ImplWin32_NewFrame();
@@ -362,7 +468,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     SaveConfig();
     UnregisterHotKey(g_hwnd, kHotkeyOverlay);
     UnregisterHotKey(g_hwnd, kHotkeyToggle);
-    UnregisterHotKey(g_hwnd, kHotkeyHold);
+    RemoveTrayIcon();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
