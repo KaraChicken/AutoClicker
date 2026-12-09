@@ -304,15 +304,19 @@ void PollKeyCapture() {
     }
 }
 
+std::string ToUtf8(const std::wstring& wide) {
+    if (wide.empty()) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 1) return {};
+    std::string utf8((size_t)size, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, utf8.data(), size, nullptr, nullptr);
+    utf8.pop_back();
+    return utf8;
+}
+
 void CaptureButton(const char* label, CaptureTarget target, const Hotkey& hotkey) {
     if (g_captureActive && g_captureTarget == target) { ImGui::Button("按住 Ctrl/Shift/Alt/Win，再按主鍵（Esc 取消）"); return; }
-    std::wstring wide = HotkeyName(hotkey);
-    const int utf8Size = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string name(utf8Size > 0 ? (size_t)utf8Size : 0, '\0');
-    if (utf8Size > 0) {
-        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, name.data(), utf8Size, nullptr, nullptr);
-        name.pop_back();
-    }
+    std::string name = ToUtf8(HotkeyName(hotkey));
     std::string text = std::string(label) + ": " + name + "  [錄製]";
     if (ImGui::Button(text.c_str())) { UnregisterHotKey(g_hwnd, kHotkeyOverlay); UnregisterHotKey(g_hwnd, kHotkeyToggle); g_captureActive = true; g_captureTarget = target; }
 }
@@ -513,7 +517,8 @@ void DrawUI() {
     CaptureButton("Overlay 顯示／收合", CaptureTarget::Overlay, g_overlayHotkey);
     CaptureButton("切換啟動／停止", CaptureTarget::Toggle, g_toggleHotkey);
     CaptureButton("按住觸發", CaptureTarget::Hold, g_holdHotkey);
-    ImGui::TextWrapped("註冊狀態：%ls", g_hotkeyStatus.c_str());
+    const std::string hotkeyStatusUtf8 = ToUtf8(g_hotkeyStatus);
+    ImGui::TextWrapped("註冊狀態：%s", hotkeyStatusUtf8.c_str());
     ImGui::TextDisabled("可錄製 Ctrl、Shift、Alt、Win 組合鍵；Esc 取消錄製。");
 
     DrawSectionTitle("視窗與設定", "PREFERENCES");
@@ -563,7 +568,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImFontConfig fontConfig{};
     fontConfig.OversampleH = 2;
     fontConfig.OversampleV = 2;
-    ImFont* cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msyh.ttc", 18.0f, &fontConfig, chineseRanges);
+    ImFont* cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msjh.ttc", 18.0f, &fontConfig, chineseRanges);
+    if (!cjkFont) cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msyh.ttc", 18.0f, &fontConfig, chineseRanges);
     if (!cjkFont) cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\simhei.ttf", 18.0f, &fontConfig, chineseRanges);
     if (cjkFont) io.FontDefault = cjkFont;
 
