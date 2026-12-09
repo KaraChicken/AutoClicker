@@ -321,8 +321,13 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_HOTKEY:
         if (wParam == kHotkeyOverlay) {
             g_panelVisible = !g_panelVisible;
-            if (g_overlayMode) ApplyOverlayInputState();
-            else ShowWindow(hwnd, g_panelVisible ? SW_RESTORE : SW_HIDE);
+            if (g_overlayMode) {
+                ApplyOverlayInputState();
+            } else {
+                const bool visible = IsWindowVisible(hwnd) != FALSE;
+                ShowWindow(hwnd, visible ? SW_HIDE : SW_RESTORE);
+                if (!visible) AddTrayIcon();
+            }
         } else if (wParam == kHotkeyToggle && !g_holdMode) {
             g_running = !g_running;
             g_nextTrigger = {};
