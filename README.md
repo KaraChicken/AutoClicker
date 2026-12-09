@@ -58,7 +58,7 @@ GitHub Actions 會在 Windows runner 上執行 CMake configure 與 Release build
 - 獨占全螢幕不保證顯示外部 Overlay。
 - `SendInput` 不保證能作用於提升權限或受保護的遊戲。
 - 遊戲反作弊或服務條款可能禁止自動化輸入／外部 Overlay；請先確認遊戲規範。
-- 本版尚未完成多螢幕 DPI 感知、熱鍵修飾鍵組合及所有遊戲相容性驗證。
+- 已啟用 Per-Monitor V2 DPI awareness，並依視窗 DPI 縮放 UI；仍需實機驗證多螢幕熱插拔與混合縮放情境。\n- 熱鍵錄製目前支援單一按鍵，不含 Ctrl／Shift／Alt 組合鍵。
 - 本版尚未附帶已編譯的 EXE；請依上述步驟在 Windows 建置。
 
 ## 技術備註
