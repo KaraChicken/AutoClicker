@@ -40,7 +40,7 @@ cmake --build build --config Release
 
 每次推送至 `main` 分支時，GitHub Actions 會在 Windows runner 上執行 CMake Release 編譯，確認 EXE 存在後，自動建立一筆 GitHub Pre-release，並附上 `AutoClicker.exe`。
 
-每次成功發布會使用獨立的 `pre-<run number>` 標籤，因此不會沿用舊標籤指向舊版程式。也可以在 GitHub Actions 手動執行「Publish Windows pre-release」workflow。
+整個專案永遠只保留一筆 Pre-release，固定使用 `pre` 標籤與同一個 Release 頁面。每次成功建置會將 `pre` 標籤移至最新的 main commit，並覆蓋同一筆 Release 的 `AutoClicker.exe`；舊的 Pre-release 會自動清除。也可以在 GitHub Actions 手動執行「Publish Windows pre-release」workflow。
 
 - [查看 Pre-releases 並下載 AutoClicker.exe](https://github.com/KaraChicken/AutoClicker/releases)
 
