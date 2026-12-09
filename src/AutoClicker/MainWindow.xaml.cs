@@ -25,7 +25,8 @@ public partial class MainWindow : Window
     private long _nextTrigger, _nextOverlayCheck, _nextStatusUpdate;
     private bool _statusInitialized, _runButtonInitialized, _lastStatusActive, _lastRunButtonRunning;
     private int _lastStatusInterval = -1;
-    private int _outputKey;\n    private long _triggerCount;
+    private int _outputKey;
+    private long _triggerCount;
     private string _hotkeyMessage = "熱鍵尚未註冊";
     private enum CaptureTarget { None, Output, Overlay, Toggle, Hold }
 
@@ -60,9 +61,11 @@ public partial class MainWindow : Window
         _updating = true;
         OverlayModeCheck.IsChecked = _settings.OverlayMode;
         HoldModeCheck.IsChecked = _settings.HoldMode;
-        UseMouseCheck.IsChecked = _settings.UseMouse;\n        UseKeyCheck.IsChecked = !_settings.UseMouse;
+        UseMouseCheck.IsChecked = _settings.UseMouse;
+        UseKeyCheck.IsChecked = !_settings.UseMouse;
         OpacitySlider.Value = Math.Clamp(_settings.OverlayOpacity, .25, 1);
-        IntervalBox.Text = Math.Clamp(_settings.IntervalMs, 10, 5000).ToString(CultureInfo.InvariantCulture);\n        IntervalBox.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 68, 95));
+        IntervalBox.Text = Math.Clamp(_settings.IntervalMs, 10, 5000).ToString(CultureInfo.InvariantCulture);
+        IntervalBox.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(52, 68, 95));
         UpdateHotkeyButtons();
         _updating = false;
     }
@@ -195,10 +198,14 @@ public partial class MainWindow : Window
 
     private void UpdateHotkeyButtons()
     {
-        OverlayHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Overlay ? "Capturing" : null;\n        OverlayHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Overlay ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.OverlayHotkey);
-        ToggleHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Toggle ? "Capturing" : null;\n        ToggleHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Toggle ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.ToggleHotkey);
-        HoldHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Hold ? "Capturing" : null;\n        HoldHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Hold ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.HoldHotkey);
-        OutputKeyButton.Tag = _capture && _captureTarget == CaptureTarget.Output ? "Capturing" : null;\n        OutputKeyButton.Content = _capture && _captureTarget == CaptureTarget.Output ? "請按下按鍵 (Esc 取消)..." : KeyName(_outputKey) + "　錄製按鍵";
+        OverlayHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Overlay ? "Capturing" : null;
+        OverlayHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Overlay ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.OverlayHotkey);
+        ToggleHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Toggle ? "Capturing" : null;
+        ToggleHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Toggle ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.ToggleHotkey);
+        HoldHotkeyButton.Tag = _capture && _captureTarget == CaptureTarget.Hold ? "Capturing" : null;
+        HoldHotkeyButton.Content = _capture && _captureTarget == CaptureTarget.Hold ? "請按下按鍵 (Esc 取消)..." : FormatHotkey(_settings.HoldHotkey);
+        OutputKeyButton.Tag = _capture && _captureTarget == CaptureTarget.Output ? "Capturing" : null;
+        OutputKeyButton.Content = _capture && _captureTarget == CaptureTarget.Output ? "請按下按鍵 (Esc 取消)..." : KeyName(_outputKey) + "　錄製按鍵";
         HotkeyStatus.Text = _hotkeyMessage;
     }
 
@@ -228,6 +235,7 @@ public partial class MainWindow : Window
         {
             if (_settings.UseMouse) NativeMethods.MouseClick();
             else NativeMethods.KeyClick(_outputKey);
+            _triggerCount++;
             _nextTrigger = _clock.ElapsedTicks + (long)(ReadInterval() * Stopwatch.Frequency / 1000.0);
         }
         if (now >= _nextStatusUpdate)
@@ -284,7 +292,9 @@ public partial class MainWindow : Window
         if (!_statusInitialized || active != _lastStatusActive)
         {
             StatusDot.Fill = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(70, 220, 153) : System.Windows.Media.Color.FromRgb(126, 138, 161));
-            StatusText.Text = active ? "執行中" : "待命";\n            StatusPill.Background = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(6, 54, 43) : System.Windows.Media.Color.FromRgb(23, 41, 67));\n            StatusPill.BorderBrush = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(16, 185, 129) : System.Windows.Media.Color.FromRgb(41, 74, 117));
+            StatusText.Text = active ? "執行中" : "待命";
+            StatusPill.Background = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(6, 54, 43) : System.Windows.Media.Color.FromRgb(23, 41, 67));
+            StatusPill.BorderBrush = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(16, 185, 129) : System.Windows.Media.Color.FromRgb(41, 74, 117));
             RunStateText.Text = active ? "正在自動觸發" : "尚未啟動";
             OverlayStatusText.Text = active ? "● 自動觸發中" : "○ 已停止";
             _lastStatusActive = active;
@@ -292,16 +302,15 @@ public partial class MainWindow : Window
         }
         if (!_runButtonInitialized || _running != _lastRunButtonRunning)
         {
-            RunButton.Content = _running ? "停止觸發" : "開始觸發";\n            RunButton.Background = new SolidColorBrush(_running ? System.Windows.Media.Color.FromRgb(220, 38, 38) : System.Windows.Media.Color.FromRgb(37, 99, 235));\n            RunButton.BorderBrush = new SolidColorBrush(_running ? System.Windows.Media.Color.FromRgb(239, 68, 68) : System.Windows.Media.Color.FromRgb(59, 130, 246));
+            RunButton.Content = _running ? "停止觸發" : "開始觸發";
+            RunButton.Background = new SolidColorBrush(_running ? System.Windows.Media.Color.FromRgb(220, 38, 38) : System.Windows.Media.Color.FromRgb(37, 99, 235));
+            RunButton.BorderBrush = new SolidColorBrush(_running ? System.Windows.Media.Color.FromRgb(239, 68, 68) : System.Windows.Media.Color.FromRgb(59, 130, 246));
             _lastRunButtonRunning = _running;
             _runButtonInitialized = true;
         }
         int interval = ReadInterval();
-        if (interval != _lastStatusInterval)
-        {
-            IntervalSummary.Text = "已觸發 " + _triggerCount.ToString("N0", CultureInfo.InvariantCulture) + " 次";
-            _lastStatusInterval = interval;
-        }
+        IntervalSummary.Text = "已觸發 " + _triggerCount.ToString("N0", CultureInfo.InvariantCulture) + " 次";
+        _lastStatusInterval = interval;
     }
 
     private void ApplyOverlayMode(bool enabled)
@@ -375,7 +384,8 @@ public partial class MainWindow : Window
     {
         _settings.OverlayMode = OverlayModeCheck.IsChecked == true;
         _settings.HoldMode = HoldModeCheck.IsChecked == true;
-        _settings.UseMouse = UseMouseCheck.IsChecked == true;\n        UseKeyCheck.IsChecked = !_settings.UseMouse;
+        _settings.UseMouse = UseMouseCheck.IsChecked == true;
+        UseKeyCheck.IsChecked = !_settings.UseMouse;
         _settings.OverlayOpacity = OpacitySlider.Value;
         if (int.TryParse(IntervalBox.Text, out int interval) && interval is >= 10 and <= 5000) _settings.IntervalMs = interval;
         _settings.TargetVirtualKey = _outputKey;
