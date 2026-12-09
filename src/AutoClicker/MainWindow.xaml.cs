@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using DrawingSystemIcons = System.Drawing.SystemIcons;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -9,7 +8,6 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using AutoClicker.Interop;
 using AutoClicker.Models;
-using Forms = System.Windows.Forms;
 
 namespace AutoClicker;
 
@@ -19,7 +17,7 @@ public partial class MainWindow : Window
     private readonly AppSettings _settings = AppSettings.Load();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(10) };
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private Forms.NotifyIcon? _tray;
+    private bool _trayCreated;
     private nint _hwnd, _keyboardHook;
     private NativeMethods.HookProc? _hookProc;
     private bool _allowClose, _loaded, _running, _capture, _previousHold, _updating;
@@ -71,12 +69,36 @@ public partial class MainWindow : Window
 
     private void CreateTrayIcon()
     {
-        _tray = new Forms.NotifyIcon { Icon = DrawingSystemIcons.Application, Text = "AutoClicker", Visible = true };
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("開啟控制中心", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
-        menu.Items.Add("結束程式", null, (_, _) => Dispatcher.Invoke(ExitApplication));
-        _tray.ContextMenuStrip = menu;
-        _tray.DoubleClick += (_, _) => Dispatcher.Invoke(RestoreFromTray);
+        var data = new NativeMethods.NotifyIconData
+        {
+            Window = _hwnd, Id = 1,
+            Flags = NativeMethods.NifMessage | NativeMethods.NifIcon | NativeMethods.NifTip,
+            CallbackMessage = NativeMethods.WmTrayCallback,
+            Icon = NativeMethods.LoadIcon(0, new nint(32512)),
+            Tip = "AutoClicker"
+        };
+        data.Size = (uint)Marshal.SizeOf<NativeMethods.NotifyIconData>();
+        _trayCreated = NativeMethods.ShellNotifyIcon(NativeMethods.NimAdd, ref data);
+    }
+
+    private void ShowTrayMenu()
+    {
+        nint menu = NativeMethods.CreatePopupMenu();
+        if (menu == 0) return;
+        try
+        {
+            NativeMethods.AppendMenu(menu, NativeMethods.MfString, 1, "開啟控制中心");
+            NativeMethods.AppendMenu(menu, NativeMethods.MfString, 2, "結束程式");
+            if (!NativeMethods.GetCursorPos(out var point)) return;
+            NativeMethods.SetForegroundWindow(_hwnd);
+            uint command = NativeMethods.TrackPopupMenu(menu,
+                NativeMethods.TpmRightButton | NativeMethods.TpmReturnCommand,
+                point.X, point.Y, 0, _hwnd, 0);
+            NativeMethods.PostMessage(_hwnd, 0, 0, 0);
+            if (command == 1) RestoreFromTray();
+            else if (command == 2) ExitApplication();
+        }
+        finally { NativeMethods.DestroyMenu(menu); }
     }
 
     private void InstallKeyboardHook()
@@ -395,7 +417,13 @@ public partial class MainWindow : Window
         if (_keyboardHook != 0) NativeMethods.UnhookWindowsHookEx(_keyboardHook);
         NativeMethods.UnregisterHotKey(_hwnd, OverlayId);
         NativeMethods.UnregisterHotKey(_hwnd, ToggleId);
-        if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
+        if (_trayCreated)
+        {
+            var data = new NativeMethods.NotifyIconData { Window = _hwnd, Id = 1 };
+            data.Size = (uint)Marshal.SizeOf<NativeMethods.NotifyIconData>();
+            NativeMethods.ShellNotifyIcon(NativeMethods.NimDelete, ref data);
+            _trayCreated = false;
+        }
         _settings.Save();
         System.Windows.Application.Current.Shutdown();
     }
@@ -422,6 +450,16 @@ public partial class MainWindow : Window
 
     private nint WindowMessageHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
+        if (msg == NativeMethods.WmTrayCallback)
+        {
+            int trayEvent = lParam.ToInt32();
+            if (trayEvent == NativeMethods.WmLButtonDblClk)
+                Dispatcher.BeginInvoke(new Action(RestoreFromTray));
+            else if (trayEvent == NativeMethods.WmRButtonUp)
+                ShowTrayMenu();
+            handled = true;
+            return 0;
+        }
         if (msg != WmHotkey) return 0;
         int id = wParam.ToInt32();
         if (id == OverlayId)
