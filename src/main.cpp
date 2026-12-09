@@ -269,7 +269,7 @@ UINT CurrentModifierMask() {
     if ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) m |= MOD_WIN;
     return m;
 }
-bool IsHotkeyDown(const Hotkey& h) { return (GetAsyncKeyState(h.vk) & 0x8000) && ((CurrentModifierMask() & h.modifiers) == h.modifiers); }
+bool IsHotkeyDown(const Hotkey& h) { return (GetAsyncKeyState(h.vk) & 0x8000) && CurrentModifierMask() == h.modifiers; }
 std::wstring HotkeyName(const Hotkey& h) {
     std::wstring n; if (h.modifiers & MOD_CONTROL) n += L"Ctrl+"; if (h.modifiers & MOD_SHIFT) n += L"Shift+";
     if (h.modifiers & MOD_ALT) n += L"Alt+"; if (h.modifiers & MOD_WIN) n += L"Win+"; return n + KeyName(h.vk);
@@ -539,7 +539,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         const bool hiddenIdle = !IsWindowVisible(g_hwnd) && !g_running &&
             !(g_holdMode && IsHotkeyDown(g_holdHotkey));
         if (hiddenIdle) {
-            MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, g_holdMode ? 10 : 100, QS_ALLINPUT);
             continue;
         }
 
