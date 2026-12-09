@@ -16,6 +16,8 @@
 #include <fstream>
 #include <string>
 
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+
 using Microsoft::WRL::ComPtr;
 
 namespace {
@@ -118,7 +120,7 @@ bool CreateDeviceD3D(HWND hwnd) {
         &g_swapChain, &g_device, &level, &g_context);
     if (FAILED(hr)) return false;
     CreateRenderTarget();
-    return g_rtv != nullptr;
+    return g_rtv.Get() != nullptr;
 }
 
 void ApplyWindowMode() {
@@ -204,7 +206,7 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         if (wParam == kHotkeyOverlay) {
             g_panelVisible = !g_panelVisible;
             if (g_overlayMode) ApplyOverlayInputState();
-            else if (g_panelVisible) ShowWindow(hwnd, SW_RESTORE);
+            else ShowWindow(hwnd, g_panelVisible ? SW_RESTORE : SW_HIDE);
         } else if (wParam == kHotkeyToggle && !g_holdMode) {
             g_running = !g_running;
             g_nextTrigger = {};
@@ -293,8 +295,6 @@ void DrawUI() {
 }
 
 } // namespace
-
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     LoadConfig();
