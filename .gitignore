@@ -1,0 +1,12 @@
+/build/
+/out/
+.vs/
+.vscode/
+CMakeUserPresets.json
+*.user
+*.suo
+*.pdb
+*.ilk
+*.obj
+*.exe
+config.ini.json
