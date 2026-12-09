@@ -26,13 +26,16 @@ constexpr UINT kTrayCallback = WM_APP + 10;
 constexpr UINT kTrayRestore = 1001;
 constexpr UINT kTrayExit = 1002;
 enum class CaptureTarget { None, Output, Overlay, Toggle, Hold };
+struct Hotkey { int vk; UINT modifiers; };
+std::wstring KeyName(int vk);
 NOTIFYICONDATAW g_tray{};
 bool g_trayAdded = false;
 bool g_captureActive = false;
 CaptureTarget g_captureTarget = CaptureTarget::None;
-int g_overlayVk = VK_INSERT;
-int g_toggleVk = VK_F6;
-int g_holdVk = VK_F7;
+Hotkey g_overlayHotkey{ VK_INSERT, 0 };
+Hotkey g_toggleHotkey{ VK_F6, 0 };
+Hotkey g_holdHotkey{ VK_F7, 0 };
+std::wstring g_hotkeyStatus = L"熱鍵尚未註冊";
 
 HWND g_hwnd{};
 ComPtr<ID3D11Device> g_device;
@@ -52,6 +55,8 @@ int g_intervalMs = 100;
 float g_opacity = 0.88f;
 LARGE_INTEGER g_frequency{};
 LARGE_INTEGER g_nextTrigger{};
+RECT g_panelRect{};
+bool g_panelRectValid = false;
 
 std::filesystem::path ConfigPath() {
     wchar_t path[MAX_PATH]{};
@@ -67,9 +72,12 @@ void SaveConfig() {
         << "  \"hold_mode\": " << (g_holdMode ? "true" : "false") << ",\n"
         << "  \"mouse\": " << (g_useMouse ? "true" : "false") << ",\n"
         << "  \"target_vk\": " << g_targetVk << ",\n"
-        << "  \"overlay_vk\": " << g_overlayVk << ",\n"
-        << "  \"toggle_vk\": " << g_toggleVk << ",\n"
-        << "  \"hold_vk\": " << g_holdVk << ",\n"
+        << "  \"overlay_vk\": " << g_overlayHotkey.vk << ",\n"
+        << "  \"overlay_modifiers\": " << g_overlayHotkey.modifiers << ",\n"
+        << "  \"toggle_vk\": " << g_toggleHotkey.vk << ",\n"
+        << "  \"toggle_modifiers\": " << g_toggleHotkey.modifiers << ",\n"
+        << "  \"hold_vk\": " << g_holdHotkey.vk << ",\n"
+        << "  \"hold_modifiers\": " << g_holdHotkey.modifiers << ",\n"
         << "  \"interval_ms\": " << g_intervalMs << ",\n"
         << "  \"opacity\": " << g_opacity << "\n}\n";
 }
@@ -89,9 +97,12 @@ void LoadConfig() {
         };
         double value{};
         number("target_vk", value); if (line.find("\"target_vk\"") != std::string::npos) g_targetVk = (int)value;
-        number("overlay_vk", value); if (line.find("\"overlay_vk\"") != std::string::npos) g_overlayVk = (int)value;
-        number("toggle_vk", value); if (line.find("\"toggle_vk\"") != std::string::npos) g_toggleVk = (int)value;
-        number("hold_vk", value); if (line.find("\"hold_vk\"") != std::string::npos) g_holdVk = (int)value;
+        number("overlay_vk", value); if (line.find("\"overlay_vk\"") != std::string::npos) g_overlayHotkey.vk = (int)value;
+        number("overlay_modifiers", value); if (line.find("\"overlay_modifiers\"") != std::string::npos) g_overlayHotkey.modifiers = (UINT)value;
+        number("toggle_vk", value); if (line.find("\"toggle_vk\"") != std::string::npos) g_toggleHotkey.vk = (int)value;
+        number("toggle_modifiers", value); if (line.find("\"toggle_modifiers\"") != std::string::npos) g_toggleHotkey.modifiers = (UINT)value;
+        number("hold_vk", value); if (line.find("\"hold_vk\"") != std::string::npos) g_holdHotkey.vk = (int)value;
+        number("hold_modifiers", value); if (line.find("\"hold_modifiers\"") != std::string::npos) g_holdHotkey.modifiers = (UINT)value;
         number("interval_ms", value); if (line.find("\"interval_ms\"") != std::string::npos) g_intervalMs = (int)value;
         number("opacity", value); if (line.find("\"opacity\"") != std::string::npos) g_opacity = (float)value;
         if (line.find("\"overlay\"") != std::string::npos) g_overlayMode = line.find("true") != std::string::npos;
@@ -100,9 +111,13 @@ void LoadConfig() {
     }
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
     g_targetVk = std::clamp(g_targetVk, 1, 255);
-    g_overlayVk = std::clamp(g_overlayVk, 1, 255);
-    g_toggleVk = std::clamp(g_toggleVk, 1, 255);
-    g_holdVk = std::clamp(g_holdVk, 1, 255);
+    g_overlayHotkey.vk = std::clamp(g_overlayHotkey.vk, 1, 255);
+    g_toggleHotkey.vk = std::clamp(g_toggleHotkey.vk, 1, 255);
+    g_holdHotkey.vk = std::clamp(g_holdHotkey.vk, 1, 255);
+    constexpr UINT allowedMods = MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_WIN;
+    g_overlayHotkey.modifiers &= allowedMods;
+    g_toggleHotkey.modifiers &= allowedMods;
+    g_holdHotkey.modifiers &= allowedMods;
     g_opacity = std::clamp(g_opacity, 0.25f, 1.0f);
 }
 
@@ -170,13 +185,18 @@ void ApplyWindowMode() {
 }
 
 void ApplyOverlayInputState() {
-    if (!g_overlayMode) return;
+    if (!g_hwnd || !g_overlayMode) return;
+    bool passThrough = !g_panelVisible || !g_panelRectValid;
+    if (!passThrough) {
+        POINT cursor{}; GetCursorPos(&cursor); ScreenToClient(g_hwnd, &cursor);
+        passThrough = !PtInRect(&g_panelRect, cursor);
+    }
     LONG_PTR ex = GetWindowLongPtrW(g_hwnd, GWL_EXSTYLE);
-    if (g_panelVisible) ex &= ~WS_EX_TRANSPARENT;
-    else ex |= WS_EX_TRANSPARENT;
+    const bool currentlyTransparent = (ex & WS_EX_TRANSPARENT) != 0;
+    if (passThrough == currentlyTransparent) return;
+    if (passThrough) ex |= WS_EX_TRANSPARENT; else ex &= ~WS_EX_TRANSPARENT;
     SetWindowLongPtrW(g_hwnd, GWL_EXSTYLE, ex);
-    SetWindowPos(g_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    SetWindowPos(g_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 }
 
 
@@ -217,11 +237,42 @@ void ShowTrayMenu() {
     DestroyMenu(menu);
 }
 
-void RegisterConfiguredHotkeys() {
-    UnregisterHotKey(g_hwnd, kHotkeyOverlay);
-    UnregisterHotKey(g_hwnd, kHotkeyToggle);
-    RegisterHotKey(g_hwnd, kHotkeyOverlay, MOD_NOREPEAT, (UINT)g_overlayVk);
-    RegisterHotKey(g_hwnd, kHotkeyToggle, MOD_NOREPEAT, (UINT)g_toggleVk);
+bool SameHotkey(const Hotkey& a, const Hotkey& b) { return a.vk == b.vk && a.modifiers == b.modifiers; }
+
+bool RegisterConfiguredHotkeys() {
+    UnregisterHotKey(g_hwnd, kHotkeyOverlay); UnregisterHotKey(g_hwnd, kHotkeyToggle);
+    if (SameHotkey(g_overlayHotkey, g_toggleHotkey) ||
+        SameHotkey(g_overlayHotkey, g_holdHotkey) ||
+        SameHotkey(g_toggleHotkey, g_holdHotkey)) {
+        g_hotkeyStatus = L"熱鍵衝突：Overlay、啟動/停止與按住觸發不可設定為相同組合";
+        return false;
+    }
+    BOOL a = RegisterHotKey(g_hwnd, kHotkeyOverlay, g_overlayHotkey.modifiers | MOD_NOREPEAT, (UINT)g_overlayHotkey.vk);
+    DWORD ea = a ? ERROR_SUCCESS : GetLastError();
+    BOOL b = RegisterHotKey(g_hwnd, kHotkeyToggle, g_toggleHotkey.modifiers | MOD_NOREPEAT, (UINT)g_toggleHotkey.vk);
+    DWORD eb = b ? ERROR_SUCCESS : GetLastError();
+    if (a && b) g_hotkeyStatus = L"全域熱鍵已註冊";
+    else if (!a && !b) g_hotkeyStatus = L"兩組熱鍵註冊失敗（" + std::to_wstring(ea) + L" / " + std::to_wstring(eb) + L"）";
+    else if (!a) g_hotkeyStatus = L"Overlay 熱鍵註冊失敗（" + std::to_wstring(ea) + L"）";
+    else g_hotkeyStatus = L"啟動/停止熱鍵註冊失敗（" + std::to_wstring(eb) + L"）";
+    return a && b;
+}
+
+bool IsModifierKey(int vk) {
+    return vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_LCONTROL || vk == VK_RCONTROL || vk == VK_LMENU || vk == VK_RMENU || vk == VK_LWIN || vk == VK_RWIN;
+}
+UINT CurrentModifierMask() {
+    UINT m = 0;
+    if ((GetAsyncKeyState(VK_LCONTROL) | GetAsyncKeyState(VK_RCONTROL) | GetAsyncKeyState(VK_CONTROL)) & 0x8000) m |= MOD_CONTROL;
+    if ((GetAsyncKeyState(VK_LSHIFT) | GetAsyncKeyState(VK_RSHIFT) | GetAsyncKeyState(VK_SHIFT)) & 0x8000) m |= MOD_SHIFT;
+    if ((GetAsyncKeyState(VK_LMENU) | GetAsyncKeyState(VK_RMENU) | GetAsyncKeyState(VK_MENU)) & 0x8000) m |= MOD_ALT;
+    if ((GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000) m |= MOD_WIN;
+    return m;
+}
+bool IsHotkeyDown(const Hotkey& h) { return (GetAsyncKeyState(h.vk) & 0x8000) && CurrentModifierMask() == h.modifiers; }
+std::wstring HotkeyName(const Hotkey& h) {
+    std::wstring n; if (h.modifiers & MOD_CONTROL) n += L"Ctrl+"; if (h.modifiers & MOD_SHIFT) n += L"Shift+";
+    if (h.modifiers & MOD_ALT) n += L"Alt+"; if (h.modifiers & MOD_WIN) n += L"Win+"; return n + KeyName(h.vk);
 }
 
 std::wstring KeyName(int vk) {
@@ -239,46 +290,25 @@ void PollKeyCapture() {
     if (!g_captureActive) return;
     for (int vk = 1; vk < 256; ++vk) {
         if (!(GetAsyncKeyState(vk) & 0x8000)) continue;
-        if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON ||
-            vk == VK_XBUTTON1 || vk == VK_XBUTTON2 ||
-            vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU ||
-            vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_LCONTROL ||
-            vk == VK_RCONTROL || vk == VK_LMENU || vk == VK_RMENU) continue;
-        if (vk == VK_ESCAPE) {
-            g_captureActive = false;
-            g_captureTarget = CaptureTarget::None;
-            RegisterConfiguredHotkeys();
-            return;
-        }
+        if (vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2 || IsModifierKey(vk)) continue;
+        if (vk == VK_ESCAPE && CurrentModifierMask() == 0) { g_captureActive = false; g_captureTarget = CaptureTarget::None; RegisterConfiguredHotkeys(); return; }
+        Hotkey h{ vk, CurrentModifierMask() };
         switch (g_captureTarget) {
         case CaptureTarget::Output: g_targetVk = vk; break;
-        case CaptureTarget::Overlay: g_overlayVk = vk; RegisterConfiguredHotkeys(); break;
-        case CaptureTarget::Toggle: g_toggleVk = vk; RegisterConfiguredHotkeys(); break;
-        case CaptureTarget::Hold: g_holdVk = vk; break;
+        case CaptureTarget::Overlay: g_overlayHotkey = h; break;
+        case CaptureTarget::Toggle: g_toggleHotkey = h; break;
+        case CaptureTarget::Hold: g_holdHotkey = h; break;
         default: break;
         }
-        g_captureActive = false;
-        g_captureTarget = CaptureTarget::None;
-        RegisterConfiguredHotkeys();
-        SaveConfig();
-        return;
+        g_captureActive = false; g_captureTarget = CaptureTarget::None; RegisterConfiguredHotkeys(); SaveConfig(); return;
     }
 }
 
-void CaptureButton(const char* label, CaptureTarget target, int vk) {
-    if (g_captureActive && g_captureTarget == target) {
-        ImGui::Button("請按下新按鍵（Esc 取消）");
-        return;
-    }
-    std::wstring wide = KeyName(vk);
-    std::string name(wide.begin(), wide.end());
+void CaptureButton(const char* label, CaptureTarget target, const Hotkey& hotkey) {
+    if (g_captureActive && g_captureTarget == target) { ImGui::Button("按住 Ctrl/Shift/Alt/Win，再按主鍵（Esc 取消）"); return; }
+    std::wstring wide = HotkeyName(hotkey); std::string name(wide.begin(), wide.end());
     std::string text = std::string(label) + ": " + name + "  [錄製]";
-    if (ImGui::Button(text.c_str())) {
-        UnregisterHotKey(g_hwnd, kHotkeyOverlay);
-        UnregisterHotKey(g_hwnd, kHotkeyToggle);
-        g_captureActive = true;
-        g_captureTarget = target;
-    }
+    if (ImGui::Button(text.c_str())) { UnregisterHotKey(g_hwnd, kHotkeyOverlay); UnregisterHotKey(g_hwnd, kHotkeyToggle); g_captureActive = true; g_captureTarget = target; }
 }
 
 void SendTargetInput() {
@@ -299,7 +329,7 @@ void SendTargetInput() {
 }
 
 void TickAutomation() {
-    const bool holdDown = (GetAsyncKeyState(g_holdVk) & 0x8000) != 0;
+    const bool holdDown = IsHotkeyDown(g_holdHotkey);
     if (holdDown && !g_previousHold && g_holdMode) {
         g_nextTrigger = {};
     }
@@ -382,7 +412,7 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 }
 
 bool IsAutomationActive() {
-    return g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) != 0) : g_running;
+    return g_holdMode ? IsHotkeyDown(g_holdHotkey) : g_running;
 }
 
 void DrawUI() {
@@ -401,6 +431,9 @@ void DrawUI() {
 
     ImGui::SetNextWindowSize(ImVec2(500, 410), ImGuiCond_FirstUseEver);
     ImGui::Begin("AutoClicker  |  Windows");
+    const ImVec2 p = ImGui::GetWindowPos(), z = ImGui::GetWindowSize();
+    g_panelRect = { (LONG)p.x, (LONG)p.y, (LONG)(p.x + z.x), (LONG)(p.y + z.y) };
+    g_panelRectValid = true;
     ImGui::TextDisabled("C++ / Win32 / Dear ImGui / Direct3D 11");
     ImGui::Separator();
 
@@ -423,9 +456,10 @@ void DrawUI() {
 
     ImGui::Separator();
     ImGui::Text("全域熱鍵設定");
-    CaptureButton("Overlay 顯示/收合", CaptureTarget::Overlay, g_overlayVk);
-    CaptureButton("切換啟動/停止", CaptureTarget::Toggle, g_toggleVk);
-    CaptureButton("按住觸發", CaptureTarget::Hold, g_holdVk);
+    CaptureButton("Overlay 顯示/收合", CaptureTarget::Overlay, g_overlayHotkey);
+    CaptureButton("切換啟動/停止", CaptureTarget::Toggle, g_toggleHotkey);
+    CaptureButton("按住觸發", CaptureTarget::Hold, g_holdHotkey);
+    ImGui::TextWrapped("註冊狀態：%ls", g_hotkeyStatus.c_str());
     if (ImGui::Checkbox("使用按住觸發模式（取消勾選為切換模式）", &g_holdMode)) SaveConfig();
     if (ImGui::Checkbox("啟用自動觸發", &g_running)) {
         g_nextTrigger = {};
@@ -434,7 +468,7 @@ void DrawUI() {
     ImGui::Separator();
     ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse);
     if (!g_useMouse) {
-        CaptureButton("目標輸出按鍵", CaptureTarget::Output, g_targetVk);
+        CaptureButton("目標輸出按鍵", CaptureTarget::Output, Hotkey{ g_targetVk, 0 });
         ImGui::TextDisabled("點擊錄製後按下任意鍵；Esc 取消。");
     }
     ImGui::SliderInt("觸發間隔 (毫秒)", &g_intervalMs, 10, 1000);
@@ -503,9 +537,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         if (g_exit) break;
 
         const bool hiddenIdle = !IsWindowVisible(g_hwnd) && !g_running &&
-            !(g_holdMode && (GetAsyncKeyState(g_holdVk) & 0x8000));
+            !(g_holdMode && IsHotkeyDown(g_holdHotkey));
         if (hiddenIdle) {
-            MsgWaitForMultipleObjects(0, nullptr, FALSE, 100, QS_ALLINPUT);
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, g_holdMode ? 10 : 100, QS_ALLINPUT);
             continue;
         }
 
@@ -516,6 +550,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
         DrawUI();
+        ApplyOverlayInputState();
         ImGui::Render();
 
         const float clearColor[4] = { 0.015f, 0.02f, 0.03f, 0.0f };
