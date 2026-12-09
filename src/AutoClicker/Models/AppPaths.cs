@@ -15,6 +15,10 @@ public static class AppPaths
     public static string TempDirectory => Path.Combine(DataDirectory, "Temp");
     public static string BackupDirectory => Path.Combine(DataDirectory, "Backup");
 
+    private static string LegacyConfigFile => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AutoClicker", "config.json");
+
     public static void EnsureDirectories()
     {
         Directory.CreateDirectory(DataDirectory);
@@ -22,5 +26,19 @@ public static class AppPaths
         Directory.CreateDirectory(CacheDirectory);
         Directory.CreateDirectory(TempDirectory);
         Directory.CreateDirectory(BackupDirectory);
+
+        // 將舊版設定搬到 EXE 旁；成功複製後才移除舊檔。
+        if (!File.Exists(ConfigFile) && File.Exists(LegacyConfigFile))
+        {
+            try
+            {
+                File.Copy(LegacyConfigFile, ConfigFile);
+                File.Delete(LegacyConfigFile);
+            }
+            catch
+            {
+                // 若舊位置無法搬移，仍允許程式以預設設定啟動。
+            }
+        }
     }
 }
