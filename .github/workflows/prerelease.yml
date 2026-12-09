@@ -1,11 +1,10 @@
-name: Publish pre-release
+name: Publish Windows pre-release
 
 on:
   push:
     branches:
       - main
-    tags:
-      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -35,10 +34,10 @@ jobs:
       - name: Publish GitHub pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'continuous' }}
-          name: ${{ github.ref_type == 'tag' && format('AutoClicker {0}', github.ref_name) || 'AutoClicker Continuous Build' }}
+          tag_name: pre-${{ github.run_number }}
+          name: AutoClicker Pre-release ${{ github.run_number }}
           prerelease: true
           make_latest: false
-          generate_release_notes: ${{ github.ref_type == 'tag' }}
-          body: ${{ github.ref_type == 'branch' && format('Automatically updated from main. Commit: {0}', github.sha) || '' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
           files: build/Release/AutoClicker.exe
