@@ -306,7 +306,13 @@ void PollKeyCapture() {
 
 void CaptureButton(const char* label, CaptureTarget target, const Hotkey& hotkey) {
     if (g_captureActive && g_captureTarget == target) { ImGui::Button("按住 Ctrl/Shift/Alt/Win，再按主鍵（Esc 取消）"); return; }
-    std::wstring wide = HotkeyName(hotkey); std::string name(wide.begin(), wide.end());
+    std::wstring wide = HotkeyName(hotkey);
+    const int utf8Size = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    std::string name(utf8Size > 0 ? (size_t)utf8Size : 0, '\\0');
+    if (utf8Size > 0) {
+        WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, name.data(), utf8Size, nullptr, nullptr);
+        name.pop_back();
+    }
     std::string text = std::string(label) + ": " + name + "  [錄製]";
     if (ImGui::Button(text.c_str())) { UnregisterHotKey(g_hwnd, kHotkeyOverlay); UnregisterHotKey(g_hwnd, kHotkeyToggle); g_captureActive = true; g_captureTarget = target; }
 }
@@ -415,28 +421,52 @@ bool IsAutomationActive() {
     return g_holdMode ? IsHotkeyDown(g_holdHotkey) : g_running;
 }
 
+void DrawSectionTitle(const char* title, const char* subtitle = nullptr) {
+    ImGui::Spacing();
+    ImGui::TextColored(ImVec4(0.38f, 0.68f, 1.0f, 1.0f), "%s", title);
+    if (subtitle) { ImGui::SameLine(); ImGui::TextDisabled("%s", subtitle); }
+    ImGui::Separator();
+}
+
 void DrawUI() {
     if (g_overlayMode && !g_panelVisible) {
-        ImGui::SetNextWindowBgAlpha(0.55f);
-        ImGui::SetNextWindowPos(ImVec2(18, 18), ImGuiCond_Always);
-        ImGui::SetNextWindowSize(ImVec2(190, 42), ImGuiCond_Always);
+        ImGui::SetNextWindowBgAlpha(0.72f);
+        ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(220, 54), ImGuiCond_Always);
         ImGui::Begin("##status", nullptr, ImGuiWindowFlags_NoDecoration |
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings);
         const bool active = IsAutomationActive();
-        ImGui::TextColored(active ? ImVec4(0.3f, 1.0f, 0.4f, 1) : ImVec4(0.8f, 0.8f, 0.8f, 1),
-            "%s", active ? "AUTOMATION: ON" : "AUTOMATION: OFF");
+        ImGui::TextColored(active ? ImVec4(0.25f, 0.9f, 0.55f, 1) : ImVec4(0.72f, 0.75f, 0.82f, 1),
+            "%s", active ? "●  自動觸發中" : "○  已停止");
+        ImGui::TextDisabled("AutoClicker  |  Insert 開啟面板");
         ImGui::End();
         return;
     }
 
-    ImGui::SetNextWindowSize(ImVec2(500, 410), ImGuiCond_FirstUseEver);
-    ImGui::Begin("AutoClicker  |  Windows");
+    ImGui::SetNextWindowSize(ImVec2(620, 700), ImGuiCond_FirstUseEver);
+    ImGui::Begin("AutoClicker##main", nullptr, ImGuiWindowFlags_NoCollapse);
     const ImVec2 p = ImGui::GetWindowPos(), z = ImGui::GetWindowSize();
     g_panelRect = { (LONG)p.x, (LONG)p.y, (LONG)(p.x + z.x), (LONG)(p.y + z.y) };
     g_panelRectValid = true;
-    ImGui::TextDisabled("C++ / Win32 / Dear ImGui / Direct3D 11");
-    ImGui::Separator();
 
+    const bool active = IsAutomationActive();
+    ImGui::TextColored(ImVec4(0.40f, 0.70f, 1.0f, 1.0f), "AUTOCLICKER");
+    ImGui::SameLine();
+    ImGui::TextDisabled("Windows 10 / 11  •  輕量按鍵自動化");
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.075f, 0.095f, 0.13f, 1.0f));
+    ImGui::BeginChild("status_card", ImVec2(0, 76), true);
+    ImGui::TextDisabled("目前狀態");
+    ImGui::SameLine(105);
+    ImGui::TextColored(active ? ImVec4(0.25f, 0.9f, 0.55f, 1) : ImVec4(0.75f, 0.78f, 0.84f, 1),
+        "%s", active ? "●  正在觸發" : "○  待命中");
+    ImGui::TextDisabled("觸發間隔");
+    ImGui::SameLine(105);
+    ImGui::Text("%d ms", g_intervalMs);
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+
+    DrawSectionTitle("操作模式", "MODE");
     bool overlay = g_overlayMode;
     if (ImGui::Checkbox("遊戲內 Overlay 模式", &overlay)) {
         g_overlayMode = overlay;
@@ -447,45 +477,49 @@ void DrawUI() {
     if (g_overlayMode) {
         ImGui::SameLine();
         if (ImGui::Checkbox("顯示控制面板", &g_panelVisible)) ApplyOverlayInputState();
-        ImGui::SliderFloat("Overlay 透明度", &g_opacity, 0.25f, 1.0f, "%.0f%%");
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::SliderFloat("Overlay 透明度", &g_opacity, 0.25f, 1.0f, "%.0f%%") &&
+            ImGui::IsItemDeactivatedAfterEdit()) {
             SetLayeredWindowAttributes(g_hwnd, 0, (BYTE)(g_opacity * 255.0f), LWA_ALPHA);
             SaveConfig();
         }
     }
 
-    ImGui::Separator();
-    ImGui::Text("全域熱鍵設定");
-    CaptureButton("Overlay 顯示/收合", CaptureTarget::Overlay, g_overlayHotkey);
-    CaptureButton("切換啟動/停止", CaptureTarget::Toggle, g_toggleHotkey);
-    CaptureButton("按住觸發", CaptureTarget::Hold, g_holdHotkey);
-    ImGui::TextWrapped("註冊狀態：%ls", g_hotkeyStatus.c_str());
-    if (ImGui::Checkbox("使用按住觸發模式（取消勾選為切換模式）", &g_holdMode)) SaveConfig();
-    if (ImGui::Checkbox("啟用自動觸發", &g_running)) {
-        g_nextTrigger = {};
-    }
-
-    ImGui::Separator();
+    DrawSectionTitle("觸發設定", "AUTOMATION");
+    ImGui::Checkbox("使用按住觸發模式", &g_holdMode);
+    ImGui::SameLine();
+    ImGui::TextDisabled("關閉後使用切換模式");
+    ImGui::Checkbox("啟用自動觸發", &g_running);
+    ImGui::SameLine();
+    if (ImGui::Button("立即停止")) { g_running = false; g_nextTrigger = {}; }
+    ImGui::Spacing();
     ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse);
     if (!g_useMouse) {
         CaptureButton("目標輸出按鍵", CaptureTarget::Output, Hotkey{ g_targetVk, 0 });
         ImGui::TextDisabled("點擊錄製後按下任意鍵；Esc 取消。");
     }
-    ImGui::SliderInt("觸發間隔 (毫秒)", &g_intervalMs, 10, 1000);
-    ImGui::InputInt("精確間隔 (毫秒)", &g_intervalMs);
+    ImGui::SetNextItemWidth(-1);
+    ImGui::SliderInt("觸發間隔（毫秒）", &g_intervalMs, 10, 1000);
+    ImGui::SetNextItemWidth(150);
+    ImGui::InputInt("精確間隔", &g_intervalMs);
+    ImGui::SameLine();
+    ImGui::TextDisabled("10–5000 ms");
     g_intervalMs = std::clamp(g_intervalMs, 10, 5000);
 
-    ImGui::Separator();
-    ImGui::Text("狀態：%s", IsAutomationActive() ? "觸發中" : "已停止／等待熱鍵");
-    if (ImGui::Button("儲存設定")) SaveConfig();
-    ImGui::SameLine();
-    if (ImGui::Button("立即停止")) { g_running = false; g_nextTrigger = {}; }
-    ImGui::SameLine();
-    if (ImGui::Button("離開")) { g_exit = true; }
+    DrawSectionTitle("全域熱鍵", "GLOBAL HOTKEYS");
+    CaptureButton("Overlay 顯示／收合", CaptureTarget::Overlay, g_overlayHotkey);
+    CaptureButton("切換啟動／停止", CaptureTarget::Toggle, g_toggleHotkey);
+    CaptureButton("按住觸發", CaptureTarget::Hold, g_holdHotkey);
+    ImGui::TextWrapped("註冊狀態：%ls", g_hotkeyStatus.c_str());
+    ImGui::TextDisabled("可錄製 Ctrl、Shift、Alt、Win 組合鍵；Esc 取消錄製。");
 
+    DrawSectionTitle("視窗與設定", "PREFERENCES");
+    if (ImGui::Button("儲存設定", ImVec2(130, 34))) SaveConfig();
+    ImGui::SameLine();
+    if (ImGui::Button("離開程式", ImVec2(130, 34))) { g_exit = true; }
+    ImGui::SameLine();
+    ImGui::TextDisabled("設定自動儲存至程式目錄");
     ImGui::End();
-}
-
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
@@ -518,6 +552,39 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     const float dpiScale = (float)GetDpiForWindow(g_hwnd) / 96.0f;
     io.FontGlobalScale = dpiScale;
     ImGui::GetStyle().ScaleAllSizes(dpiScale);
+
+    // Load a Windows font with Traditional Chinese glyph coverage.
+    const ImWchar* chineseRanges = io.Fonts->GetGlyphRangesChineseFull();
+    ImFontConfig fontConfig{};
+    fontConfig.OversampleH = 2;
+    fontConfig.OversampleV = 2;
+    ImFont* cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msyh.ttc", 18.0f, &fontConfig, chineseRanges);
+    if (!cjkFont) cjkFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\simhei.ttf", 18.0f, &fontConfig, chineseRanges);
+    if (cjkFont) io.FontDefault = cjkFont;
+
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 10.0f;
+    style.ChildRounding = 8.0f;
+    style.FrameRounding = 6.0f;
+    style.PopupRounding = 6.0f;
+    style.ScrollbarRounding = 8.0f;
+    style.GrabRounding = 6.0f;
+    style.WindowPadding = ImVec2(20, 18);
+    style.FramePadding = ImVec2(10, 7);
+    style.ItemSpacing = ImVec2(10, 10);
+    style.ItemInnerSpacing = ImVec2(8, 6);
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.045f, 0.055f, 0.075f, 1.0f);
+    style.Colors[ImGuiCol_ChildBg] = ImVec4(0.075f, 0.09f, 0.12f, 1.0f);
+    style.Colors[ImGuiCol_Border] = ImVec4(0.16f, 0.19f, 0.25f, 1.0f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.10f, 0.12f, 0.16f, 1.0f);
+    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.14f, 0.20f, 0.29f, 1.0f);
+    style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.16f, 0.25f, 0.36f, 1.0f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.12f, 0.29f, 0.48f, 1.0f);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.16f, 0.39f, 0.63f, 1.0f);
+    style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.10f, 0.24f, 0.40f, 1.0f);
+    style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.25f, 0.39f, 1.0f);
+    style.Colors[ImGuiCol_CheckMark] = ImVec4(0.35f, 0.72f, 1.0f, 1.0f);
+    style.Colors[ImGuiCol_SliderGrab] = ImVec4(0.25f, 0.58f, 0.88f, 1.0f);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 
