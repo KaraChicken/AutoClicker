@@ -308,7 +308,7 @@ void CaptureButton(const char* label, CaptureTarget target, const Hotkey& hotkey
     if (g_captureActive && g_captureTarget == target) { ImGui::Button("按住 Ctrl/Shift/Alt/Win，再按主鍵（Esc 取消）"); return; }
     std::wstring wide = HotkeyName(hotkey);
     const int utf8Size = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    std::string name(utf8Size > 0 ? (size_t)utf8Size : 0, '\\0');
+    std::string name(utf8Size > 0 ? (size_t)utf8Size : 0, '\0');
     if (utf8Size > 0) {
         WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), -1, name.data(), utf8Size, nullptr, nullptr);
         name.pop_back();
@@ -476,24 +476,27 @@ void DrawUI() {
     }
     if (g_overlayMode) {
         ImGui::SameLine();
-        if (ImGui::Checkbox("顯示控制面板", &g_panelVisible)) ApplyOverlayInputState();
+        if (ImGui::Checkbox("顯示控制面板", &g_panelVisible)) {
+            ApplyOverlayInputState();
+            SaveConfig();
+        }
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::SliderFloat("Overlay 透明度", &g_opacity, 0.25f, 1.0f, "%.0f%%") &&
-            ImGui::IsItemDeactivatedAfterEdit()) {
+        ImGui::SliderFloat("Overlay 透明度", &g_opacity, 0.25f, 1.0f, "%.0f%%");
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
             SetLayeredWindowAttributes(g_hwnd, 0, (BYTE)(g_opacity * 255.0f), LWA_ALPHA);
             SaveConfig();
         }
     }
 
     DrawSectionTitle("觸發設定", "AUTOMATION");
-    ImGui::Checkbox("使用按住觸發模式", &g_holdMode);
+    if (ImGui::Checkbox("使用按住觸發模式", &g_holdMode)) SaveConfig();
     ImGui::SameLine();
     ImGui::TextDisabled("關閉後使用切換模式");
-    ImGui::Checkbox("啟用自動觸發", &g_running);
+    if (ImGui::Checkbox("啟用自動觸發", &g_running)) g_nextTrigger = {};
     ImGui::SameLine();
     if (ImGui::Button("立即停止")) { g_running = false; g_nextTrigger = {}; }
     ImGui::Spacing();
-    ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse);
+    if (ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse)) SaveConfig();
     if (!g_useMouse) {
         CaptureButton("目標輸出按鍵", CaptureTarget::Output, Hotkey{ g_targetVk, 0 });
         ImGui::TextDisabled("點擊錄製後按下任意鍵；Esc 取消。");
@@ -520,6 +523,8 @@ void DrawUI() {
     ImGui::SameLine();
     ImGui::TextDisabled("設定自動儲存至程式目錄");
     ImGui::End();
+}
+
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
