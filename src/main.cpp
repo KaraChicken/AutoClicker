@@ -249,6 +249,7 @@ void PollKeyCapture() {
         if (vk == VK_ESCAPE) {
             g_captureActive = false;
             g_captureTarget = CaptureTarget::None;
+            RegisterConfiguredHotkeys();
             return;
         }
         switch (g_captureTarget) {
@@ -260,6 +261,7 @@ void PollKeyCapture() {
         }
         g_captureActive = false;
         g_captureTarget = CaptureTarget::None;
+        RegisterConfiguredHotkeys();
         SaveConfig();
         return;
     }
@@ -274,6 +276,8 @@ void CaptureButton(const char* label, CaptureTarget target, int vk) {
     std::string name(wide.begin(), wide.end());
     std::string text = std::string(label) + ": " + name + "  [錄製]";
     if (ImGui::Button(text.c_str())) {
+        UnregisterHotKey(g_hwnd, kHotkeyOverlay);
+        UnregisterHotKey(g_hwnd, kHotkeyToggle);
         g_captureActive = true;
         g_captureTarget = target;
     }
