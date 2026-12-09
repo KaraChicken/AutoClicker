@@ -1,5 +1,3 @@
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
@@ -282,7 +280,8 @@ void CaptureButton(const char* label, CaptureTarget target, int vk) {
         g_captureTarget = target;
     }
 }
-\nvoid SendTargetInput() {
+
+void SendTargetInput() {
     INPUT input[2]{};
     if (g_useMouse) {
         input[0].type = INPUT_MOUSE;
