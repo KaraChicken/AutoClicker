@@ -23,13 +23,37 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Publish single-file Windows executable
-        run: dotnet publish src/AutoClicker/AutoClicker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o publish
+      - name: Publish Windows x64 portable application
+        run: dotnet publish src/AutoClicker/AutoClicker.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -p:DebugType=None -p:DebugSymbols=false -o publish
 
-      - name: Verify executable
+      - name: Verify publish output
         shell: pwsh
         run: |
           if (!(Test-Path "publish/AutoClicker.exe")) { throw "publish/AutoClicker.exe was not produced." }
+          if ((Get-ChildItem "publish" -File -Recurse | Measure-Object).Count -lt 1) { throw "Publish output is empty." }
+
+      - name: Create maximum-compression ZIP
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression
+          $source = (Resolve-Path "publish").Path
+          $zipPath = Join-Path $PWD "AutoClicker-win-x64.zip"
+          $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+          try {
+            Get-ChildItem $source -File -Recurse | ForEach-Object {
+              $relativePath = [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace("\\", "/")
+              $entry = $archive.CreateEntry($relativePath, [System.IO.Compression.CompressionLevel]::SmallestSize)
+              $entryStream = $entry.Open()
+              $inputStream = [System.IO.File]::OpenRead($_.FullName)
+              try { $inputStream.CopyTo($entryStream) }
+              finally {
+                $inputStream.Dispose()
+                $entryStream.Dispose()
+              }
+            }
+          }
+          finally { $archive.Dispose() }
+          if (!(Test-Path $zipPath)) { throw "ZIP archive was not created." }
 
       - name: Keep exactly one pre-release and move its tag
         shell: pwsh
@@ -57,5 +81,5 @@ jobs:
           make_latest: false
           overwrite_files: true
           fail_on_unmatched_files: true
-          body: "C# / .NET 8 WPF build from main. Commit: ${{ github.sha }}"
-          files: publish/AutoClicker.exe
+          body: "C# / .NET 8 WPF portable Windows x64 package. Extract the ZIP and run AutoClicker.exe. App data is stored beside the executable. Commit: ${{ github.sha }}"
+          files: AutoClicker-win-x64.zip
