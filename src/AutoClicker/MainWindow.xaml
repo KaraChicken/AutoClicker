@@ -51,7 +51,7 @@
           <RadioButton x:Name="UseKeyCheck" GroupName="OutputMode" Content="鍵盤目標按鍵" Checked="Setting_Changed"/>
           <TextBlock Text="Overlay 透明度" Foreground="#AAB8CF" FontSize="12" Margin="0,9,0,3"/>
           <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
-           <Slider x:Name="OpacitySlider" Minimum="0.25" Maximum="1" Value="0.94" IsEnabled="{Binding IsChecked, ElementName=OverlayModeCheck}" ValueChanged="OpacitySlider_Changed" Style="{StaticResource ModernSlider}"/>
+           <Slider x:Name="OpacitySlider" Minimum="0.25" Maximum="1" Value="0.94" IsEnabled="{Binding IsChecked, ElementName=OverlayModeCheck}" ValueChanged="OpacitySlider_Changed" Style="{StaticResource ModernSlider}"><Slider.Resources><Style TargetType="{x:Type Thumb}"><Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="{x:Type Thumb}"><Ellipse Fill="#60A5FA" Stroke="#DBEAFE" StrokeThickness="1.2"/></ControlTemplate></Setter.Value></Setter></Style></Slider.Resources></Slider>
            <TextBlock Grid.Column="1" Text="{Binding Value, ElementName=OpacitySlider, StringFormat={}{0:0%}}" Foreground="#C7D5EA" VerticalAlignment="Center" HorizontalAlignment="Right"/>
           </Grid>
          </StackPanel>
