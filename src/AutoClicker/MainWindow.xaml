@@ -8,7 +8,7 @@
  <shell:WindowChrome.WindowChrome>
   <shell:WindowChrome CaptionHeight="48" GlassFrameThickness="0" ResizeBorderThickness="6" UseAeroCaptionButtons="False"/>
  </shell:WindowChrome.WindowChrome>
- <Grid TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" FontFamily="Segoe UI, Microsoft JhengHei UI">
+ <Grid TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType">
   <Border x:Name="RootBorder" Background="#0B1020" BorderBrush="#27334B" BorderThickness="1" CornerRadius="18">
    <Border x:Name="PanelCard" Background="#0B1020" BorderBrush="#27334B" BorderThickness="1" CornerRadius="18" MouseLeftButtonDown="Panel_MouseLeftButtonDown">
     <Grid>
