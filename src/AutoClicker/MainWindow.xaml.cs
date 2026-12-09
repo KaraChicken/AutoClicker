@@ -211,7 +211,7 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         bool active = _settings.HoldMode ? IsHotkeyDown(_settings.HoldHotkey) : _running;
-        StatusDot.Fill = new SolidColorBrush(active ? Color.FromRgb(70, 220, 153) : Color.FromRgb(126, 138, 161));
+        StatusDot.Fill = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(70, 220, 153) : System.Windows.Media.Color.FromRgb(126, 138, 161));
         StatusText.Text = active ? "執行中" : "待命";
         RunStateText.Text = active ? "正在自動觸發" : "尚未啟動";
         RunButton.Content = _running ? "停止觸發" : "開始觸發";
@@ -231,13 +231,13 @@ public partial class MainWindow : Window
             Top = SystemParameters.VirtualScreenTop;
             Width = SystemParameters.VirtualScreenWidth;
             Height = SystemParameters.VirtualScreenHeight;
-            RootBorder.Background = Brushes.Transparent;
-            RootBorder.BorderBrush = Brushes.Transparent;
+            RootBorder.Background = System.Windows.Media.Brushes.Transparent;
+            RootBorder.BorderBrush = System.Windows.Media.Brushes.Transparent;
             RootBorder.CornerRadius = new CornerRadius(0);
             PanelCard.Width = 900;
             PanelCard.Height = 710;
-            PanelCard.HorizontalAlignment = HorizontalAlignment.Left;
-            PanelCard.VerticalAlignment = VerticalAlignment.Top;
+            PanelCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+            PanelCard.VerticalAlignment = System.Windows.VerticalAlignment.Top;
             PanelCard.Margin = new Thickness(28);
             PanelCard.Opacity = _settings.OverlayOpacity;
             PanelCard.Visibility = Visibility.Visible;
@@ -256,13 +256,13 @@ public partial class MainWindow : Window
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
             Top = (SystemParameters.PrimaryScreenHeight - Height) / 2;
-            RootBorder.Background = new SolidColorBrush(Color.FromRgb(11, 16, 32));
-            RootBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(39, 51, 75));
+            RootBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(11, 16, 32));
+            RootBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(39, 51, 75));
             RootBorder.CornerRadius = new CornerRadius(18);
             PanelCard.Width = double.NaN;
             PanelCard.Height = double.NaN;
-            PanelCard.HorizontalAlignment = HorizontalAlignment.Stretch;
-            PanelCard.VerticalAlignment = VerticalAlignment.Stretch;
+            PanelCard.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
+            PanelCard.VerticalAlignment = System.Windows.VerticalAlignment.Stretch;
             PanelCard.Margin = new Thickness(0);
             PanelCard.Opacity = 1;
             PanelCard.Visibility = Visibility.Visible;
@@ -276,8 +276,8 @@ public partial class MainWindow : Window
         bool inside = false;
         if (PanelCard.IsVisible && NativeMethods.GetCursorPos(out var cursor))
         {
-            var topLeft = PanelCard.PointToScreen(new Point(0, 0));
-            var bottomRight = PanelCard.PointToScreen(new Point(PanelCard.ActualWidth, PanelCard.ActualHeight));
+            var topLeft = PanelCard.PointToScreen(new System.Windows.Point(0, 0));
+            var bottomRight = PanelCard.PointToScreen(new System.Windows.Point(PanelCard.ActualWidth, PanelCard.ActualHeight));
             inside = cursor.X >= topLeft.X && cursor.X < bottomRight.X &&
                      cursor.Y >= topLeft.Y && cursor.Y < bottomRight.Y;
         }
@@ -394,9 +394,9 @@ public partial class MainWindow : Window
         if (!_settings.OverlayMode && e.OriginalSource == PanelCard && e.ButtonState == MouseButtonState.Pressed) DragMove();
     }
 
-    private void WindowMessageHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
+    private nint WindowMessageHook(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        if (msg != WmHotkey) return;
+        if (msg != WmHotkey) return 0;
         int id = wParam.ToInt32();
         if (id == OverlayId)
         {
@@ -417,5 +417,6 @@ public partial class MainWindow : Window
             UpdateStatus();
         }
         handled = true;
+        return 0;
     }
 }
