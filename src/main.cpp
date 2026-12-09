@@ -468,7 +468,7 @@ void DrawUI() {
     ImGui::Separator();
     ImGui::Checkbox("輸出滑鼠左鍵點擊", &g_useMouse);
     if (!g_useMouse) {
-        CaptureButton("目標輸出按鍵", CaptureTarget::Output, g_targetVk);
+        CaptureButton("目標輸出按鍵", CaptureTarget::Output, Hotkey{ g_targetVk, 0 });
         ImGui::TextDisabled("點擊錄製後按下任意鍵；Esc 取消。");
     }
     ImGui::SliderInt("觸發間隔 (毫秒)", &g_intervalMs, 10, 1000);
