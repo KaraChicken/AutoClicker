@@ -42,7 +42,7 @@ jobs:
           $archive = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
           try {
             Get-ChildItem $source -File -Recurse | ForEach-Object {
-              $relativePath = [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace('\\', '/')
+              $relativePath = [System.IO.Path]::GetRelativePath($source, $_.FullName).Replace([string][char]92, '/')
               $entry = $archive.CreateEntry($relativePath, [System.IO.Compression.CompressionLevel]::SmallestSize)
               $entryStream = $entry.Open()
               $inputStream = [System.IO.File]::OpenRead($_.FullName)
