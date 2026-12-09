@@ -43,14 +43,10 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Could not remove old pre-release: $($release.tagName)" }
             }
           }
-          $ref = "repos/$env:GITHUB_REPOSITORY/git/ref/tags/pre"
-          gh api $ref --silent 2>$null
-          if ($LASTEXITCODE -eq 0) {
-            gh api --method PATCH $ref -f sha=$env:GITHUB_SHA -F force=true
-          } else {
-            gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/pre" -f sha=$env:GITHUB_SHA
-          }
-          if ($LASTEXITCODE -ne 0) { throw "Could not create or move the pre tag." }
+          git tag -f pre $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "Could not create or move the local pre tag." }
+          git push origin refs/tags/pre --force
+          if ($LASTEXITCODE -ne 0) { throw "Could not push the updated pre tag." }
 
       - name: Update the single pre-release
         uses: softprops/action-gh-release@v2
