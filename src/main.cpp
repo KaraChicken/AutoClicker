@@ -456,6 +456,7 @@ void DrawUI() {
 } // namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     LoadConfig();
     QueryPerformanceFrequency(&g_frequency);
 
@@ -481,7 +482,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     ImGui::StyleColorsDark();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    ImGui::GetStyle().ScaleAllSizes(1.0f);
+    const float dpiScale = (float)GetDpiForWindow(g_hwnd) / 96.0f;
+    io.FontGlobalScale = dpiScale;
+    ImGui::GetStyle().ScaleAllSizes(dpiScale);
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 
