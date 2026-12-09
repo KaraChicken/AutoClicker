@@ -29,7 +29,7 @@
       <StackPanel Margin="24,16,24,18">
        <Grid Margin="0,0,0,14">
         <StackPanel><TextBlock Text="控制中心" FontSize="25" FontWeight="Bold"/><TextBlock Text="管理自動觸發、Overlay 與全域快捷鍵。" Foreground="#91A0BA" FontSize="13" Margin="0,6,0,0"/></StackPanel>
-        <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#172943" BorderBrush="#294A75" BorderThickness="1" CornerRadius="18" Padding="12,7">
+        <Border HorizontalAlignment="Right" VerticalAlignment="Center" x:Name="StatusPill" Background="#172943" BorderBrush="#294A75" BorderThickness="1" CornerRadius="18" Padding="12,7">
          <StackPanel Orientation="Horizontal"><Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#7E8AA1" VerticalAlignment="Center"/><TextBlock x:Name="StatusText" Text="待命" Foreground="#C9D8F0" FontSize="12" Margin="8,0,0,0"/></StackPanel>
         </Border>
        </Grid>
