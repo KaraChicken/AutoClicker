@@ -27,6 +27,7 @@ constexpr UINT kTrayRestore = 1001;
 constexpr UINT kTrayExit = 1002;
 enum class CaptureTarget { None, Output, Overlay, Toggle, Hold };
 struct Hotkey { int vk; UINT modifiers; };
+std::wstring KeyName(int vk);
 NOTIFYICONDATAW g_tray{};
 bool g_trayAdded = false;
 bool g_captureActive = false;
@@ -240,7 +241,12 @@ bool SameHotkey(const Hotkey& a, const Hotkey& b) { return a.vk == b.vk && a.mod
 
 bool RegisterConfiguredHotkeys() {
     UnregisterHotKey(g_hwnd, kHotkeyOverlay); UnregisterHotKey(g_hwnd, kHotkeyToggle);
-    if (SameHotkey(g_overlayHotkey, g_toggleHotkey)) { g_hotkeyStatus = L"熱鍵衝突：兩個全域熱鍵不可相同"; return false; }
+    if (SameHotkey(g_overlayHotkey, g_toggleHotkey) ||
+        SameHotkey(g_overlayHotkey, g_holdHotkey) ||
+        SameHotkey(g_toggleHotkey, g_holdHotkey)) {
+        g_hotkeyStatus = L"熱鍵衝突：Overlay、啟動/停止與按住觸發不可設定為相同組合";
+        return false;
+    }
     BOOL a = RegisterHotKey(g_hwnd, kHotkeyOverlay, g_overlayHotkey.modifiers | MOD_NOREPEAT, (UINT)g_overlayHotkey.vk);
     DWORD ea = a ? ERROR_SUCCESS : GetLastError();
     BOOL b = RegisterHotKey(g_hwnd, kHotkeyToggle, g_toggleHotkey.modifiers | MOD_NOREPEAT, (UINT)g_toggleHotkey.vk);
