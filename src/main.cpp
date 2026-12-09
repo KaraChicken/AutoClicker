@@ -412,7 +412,7 @@ LRESULT WINAPI WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 }
 
 bool IsAutomationActive() {
-    return g_holdMode ? ((GetAsyncKeyState(g_holdVk) & 0x8000) != 0) : g_running;
+    return g_holdMode ? IsHotkeyDown(g_holdHotkey) : g_running;
 }
 
 void DrawUI() {
