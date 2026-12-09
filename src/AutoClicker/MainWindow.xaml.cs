@@ -24,7 +24,9 @@ public partial class MainWindow : Window
     private NativeMethods.HookProc? _hookProc;
     private bool _allowClose, _loaded, _running, _capture, _previousHold, _updating;
     private CaptureTarget _captureTarget;
-    private long _nextTrigger;
+    private long _nextTrigger, _nextOverlayCheck, _nextStatusUpdate;
+    private bool _statusInitialized, _runButtonInitialized, _lastStatusActive, _lastRunButtonRunning;
+    private int _lastStatusInterval = -1;
     private int _outputKey;
     private string _hotkeyMessage = "熱鍵尚未註冊";
     private enum CaptureTarget { None, Output, Overlay, Toggle, Hold }
@@ -190,7 +192,12 @@ public partial class MainWindow : Window
 
     private void Timer_Tick(object? sender, EventArgs e)
     {
-        if (_settings.OverlayMode) UpdateOverlayInputState();
+        long now = _clock.ElapsedTicks;
+        if (_settings.OverlayMode && now >= _nextOverlayCheck)
+        {
+            UpdateOverlayInputState();
+            _nextOverlayCheck = now + Stopwatch.Frequency / 50;
+        }
         bool hold = IsHotkeyDown(_settings.HoldHotkey);
         if (hold && !_previousHold) _nextTrigger = 0;
         _previousHold = hold;
@@ -201,7 +208,11 @@ public partial class MainWindow : Window
             else NativeMethods.KeyClick(_outputKey);
             _nextTrigger = _clock.ElapsedTicks + (long)(ReadInterval() * Stopwatch.Frequency / 1000.0);
         }
-        UpdateStatus();
+        if (now >= _nextStatusUpdate)
+        {
+            UpdateStatus();
+            _nextStatusUpdate = now + Stopwatch.Frequency / 10;
+        }
     }
 
     private bool IsHotkeyDown(HotkeySetting h) => NativeMethods.IsDown(h.VirtualKey) && NativeMethods.CurrentModifiers() == h.Modifiers;
@@ -211,12 +222,27 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         bool active = _settings.HoldMode ? IsHotkeyDown(_settings.HoldHotkey) : _running;
-        StatusDot.Fill = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(70, 220, 153) : System.Windows.Media.Color.FromRgb(126, 138, 161));
-        StatusText.Text = active ? "執行中" : "待命";
-        RunStateText.Text = active ? "正在自動觸發" : "尚未啟動";
-        RunButton.Content = _running ? "停止觸發" : "開始觸發";
-        IntervalSummary.Text = "觸發間隔 " + ReadInterval() + " ms";
-        OverlayStatusText.Text = active ? "● 自動觸發中" : "○ 已停止";
+        if (!_statusInitialized || active != _lastStatusActive)
+        {
+            StatusDot.Fill = new SolidColorBrush(active ? System.Windows.Media.Color.FromRgb(70, 220, 153) : System.Windows.Media.Color.FromRgb(126, 138, 161));
+            StatusText.Text = active ? "執行中" : "待命";
+            RunStateText.Text = active ? "正在自動觸發" : "尚未啟動";
+            OverlayStatusText.Text = active ? "● 自動觸發中" : "○ 已停止";
+            _lastStatusActive = active;
+            _statusInitialized = true;
+        }
+        if (!_runButtonInitialized || _running != _lastRunButtonRunning)
+        {
+            RunButton.Content = _running ? "停止觸發" : "開始觸發";
+            _lastRunButtonRunning = _running;
+            _runButtonInitialized = true;
+        }
+        int interval = ReadInterval();
+        if (interval != _lastStatusInterval)
+        {
+            IntervalSummary.Text = "觸發間隔 " + interval + " ms";
+            _lastStatusInterval = interval;
+        }
     }
 
     private void ApplyOverlayMode(bool enabled)
