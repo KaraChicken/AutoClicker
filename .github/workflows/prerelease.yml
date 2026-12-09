@@ -1,0 +1,40 @@
+name: Publish pre-release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build and publish Windows pre-release
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure x64 Release
+        run: cmake -S . -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Verify executable
+        shell: pwsh
+        run: |
+          $exe = "build/Release/AutoClicker.exe"
+          if (!(Test-Path $exe)) {
+            throw "Build output not found: $exe"
+          }
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: AutoClicker ${{ github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          files: build/Release/AutoClicker.exe
