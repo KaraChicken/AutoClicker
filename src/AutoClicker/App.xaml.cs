@@ -1,0 +1,1 @@
+namespace AutoClicker; public partial class App : System.Windows.Application { }
