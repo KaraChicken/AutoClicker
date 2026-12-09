@@ -6,12 +6,16 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: windows-pre-release
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 jobs:
   build-and-release:
-    name: Build and publish Windows pre-release
+    name: Build and publish the single Windows pre-release
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -31,13 +35,40 @@ jobs:
             throw "Build output not found: $exe"
           }
 
-      - name: Publish GitHub pre-release
+      - name: Keep exactly one pre-release and move its tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $releases = gh release list --limit 100 --json tagName,isPrerelease | ConvertFrom-Json
+          foreach ($release in $releases) {
+            if ($release.isPrerelease -and $release.tagName -ne "pre") {
+              gh release delete $release.tagName --yes --cleanup-tag
+              if ($LASTEXITCODE -ne 0) {
+                throw "Could not remove old pre-release: $($release.tagName)"
+              }
+            }
+          }
+
+          $ref = "repos/$env:GITHUB_REPOSITORY/git/ref/tags/pre"
+          gh api $ref --silent 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh api --method PATCH $ref -f sha=$env:GITHUB_SHA -F force=true
+          } else {
+            gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/pre" -f sha=$env:GITHUB_SHA
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "Could not create or move the pre tag."
+          }
+
+      - name: Publish the single GitHub pre-release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: pre-${{ github.run_number }}
-          name: AutoClicker Pre-release ${{ github.run_number }}
+          tag_name: pre
+          name: AutoClicker Pre-release
           prerelease: true
           make_latest: false
-          generate_release_notes: true
+          overwrite_files: true
           fail_on_unmatched_files: true
+          body: "Automatically updated from main. Commit: ${{ github.sha }}"
           files: build/Release/AutoClicker.exe
